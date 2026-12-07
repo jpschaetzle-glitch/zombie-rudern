@@ -135,6 +135,7 @@ function parse(dv){
   return r;
 }
 function onData(e){
+  packets++;if(packets%10===1)setStatus(true,(device&&device.name||'Verbunden')+' · Daten: '+packets);
   const r=parse(e.target.value),d=S.dev;d.lastData=now;
   if(r.spm!=null)S.spm=r.spm;
   if(r.strokes!=null){if(d.strokes!=null&&r.strokes!==d.strokes)stroke();d.strokes=r.strokes}
@@ -152,23 +153,37 @@ async function connect(){
   const err=$('err');err.hidden=true;
   if(!navigator.bluetooth){showErr('Dieser Browser kann kein Bluetooth. Öffne die Seite in Chrome auf deinem Android-Tablet.');return}
   try{
-    device=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]},{namePrefix:'MRK'}],optionalServices:[FTMS]});
+    step='Gerät auswählen';packets=0;
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]},{namePrefix:'MRK'}],optionalServices:[FTMS,0x180a,0x180d,0x1816,0xfff0,0xffe0,0xfee7,'6e400001-b5a3-f393-e0a9-e50e24dcca9e']});
     device.addEventListener('gattserverdisconnected',onDisc);
     await gattConnect();
     S.mode='ble';$('card').hidden=true;
   }catch(e){
-    if(e&&e.name==='NotFoundError')return;
-    showErr(e&&e.name==='SecurityError'?'Bluetooth ist auf dieser Seite gesperrt. Lade die Spiel-Datei auf eine eigene Webseite hoch (zum Beispiel tiiny.host) und öffne sie dort in Chrome.':'Verbindung fehlgeschlagen: '+(e&&e.message||e));
+    if(e&&e.name==='NotFoundError'&&step==='Gerät auswählen')return;
+    showErr(e&&e.name==='SecurityError'?'Bluetooth ist auf dieser Seite gesperrt. Lade die Spiel-Datei auf eine eigene Webseite hoch (zum Beispiel tiiny.host) und öffne sie dort in Chrome.':'Verbindung fehlgeschlagen beim Schritt „'+step+'“: '+(e&&e.name?e.name+' – ':'')+(e&&e.message||e));setStatus(false,'Fehler: '+step);
   }
 }
+let step='Gerät auswählen',packets=0;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function gattConnect(){
-  setStatus(false,'Verbinde …');
-  const srv=await device.gatt.connect();
-  const svc=await srv.getPrimaryService(FTMS);
+  let srv,lastErr;
+  for(let i=1;i<=4;i++){
+    step='Verbinden (Versuch '+i+' von 4)';setStatus(false,step+' …');
+    try{srv=await device.gatt.connect();break}catch(e){lastErr=e;try{device.gatt.disconnect()}catch(_){}await wait(1500)}
+  }
+  if(!srv)throw lastErr;
+  step='Dienste suchen';setStatus(false,step+' …');
+  let svc;
+  try{svc=await srv.getPrimaryService(FTMS)}catch(e){
+    let found=[];try{found=(await srv.getPrimaryServices()).map(x=>x.uuid.slice(4,8))}catch(_){}
+    throw new Error('Das Gerät meldet keinen FTMS-Dienst. Gefundene Dienste: '+(found.join(', ')||'keine'));
+  }
+  step='Ruderdaten finden';setStatus(false,step+' …');
   const ch=await svc.getCharacteristic(ROWER);
   ch.addEventListener('characteristicvaluechanged',onData);
+  step='Datenstrom starten';setStatus(false,step+' …');
   await ch.startNotifications();
-  setStatus(true,device.name||'Verbunden');
+  step='Verbunden';setStatus(true,(device.name||'Verbunden')+' · warte auf Daten (am Griff ziehen)');
 }
 async function onDisc(){
   setStatus(false,'Getrennt, verbinde neu … (am Griff ziehen)');
