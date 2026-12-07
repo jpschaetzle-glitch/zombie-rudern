@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zombie-Flucht Rudern</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud, cheerful, a comic strip you row through
+   IDEA: a Sunday-paper comic panel of a river race
+   PICTURE: full-screen inked river scene, puffy clouds, sound words on each stroke
+   COLOUR and TYPE: flat saturated blue, green, yellow, red, black ink; Bangers numbers
+   LAYOUT: scene fills screen, comic-panel stat boxes top, controls bottom, start card centre */
+:root{color-scheme:light;--panel:#fffdf2;--ink:#111;--acc:#ffd23f;--go:#2fbf4a;--line:#111}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#4cc3ff;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+.hud{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;padding:10px max(2vw,10px);flex-wrap:wrap;pointer-events:none}
+.t{background:var(--panel);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);border-radius:4px;padding:4px 12px 6px;flex:1 1 110px}
+.t b{display:block;font:400 clamp(28px,4.4vw,46px)/1 Bangers,sans-serif;letter-spacing:1px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t span{font-size:13px;font-weight:600}
+.t.big{background:var(--acc)}
+.gap{flex:1 0 100%;display:flex;justify-content:center}.gap span{background:#fff;border:3px solid var(--line);border-radius:22px;padding:4px 18px;font:400 22px Bangers,sans-serif;letter-spacing:1px;white-space:nowrap;pointer-events:none}
+.bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px max(2vw,10px);flex-wrap:wrap;align-items:center}
+button,select{font:800 16px Barlow,sans-serif;min-height:44px;border-radius:4px;border:3px solid var(--line);box-shadow:3px 3px 0 var(--line);padding:0 16px;background:var(--panel);color:var(--ink);cursor:pointer}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--line)}
+button:focus-visible,select:focus-visible{outline:3px solid #e8392f;outline-offset:2px}
+button.p{background:#e8392f;color:#fff}
+.st{margin-left:auto;background:var(--panel);border:3px solid var(--line);border-radius:4px;font-weight:600;padding:10px 14px;font-size:14px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#bbb;border:2px solid var(--line);margin-right:6px;vertical-align:middle}
+.on .dot{background:var(--go)}
+.card{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(0,40,80,.35)}
+.card>div{background:#fffdf2;border:4px solid var(--line);border-radius:6px;padding:24px 24px 20px;max-width:460px;box-shadow:8px 8px 0 var(--line)}
+.card h1{font:400 56px/1 Bangers,sans-serif;letter-spacing:2px;margin:0 0 10px;color:#ffd23f;-webkit-text-stroke:2px #111;text-shadow:4px 4px 0 #111}
+.card p{margin:0 0 14px;opacity:.92}
+.card .row{display:flex;gap:10px;flex-wrap:wrap}
+.card small{display:block;margin-top:14px;opacity:.7;font-size:13px}
+.err{color:#c0261c;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:600px){.t{flex-basis:30%;padding:4px 10px 6px}.t span{font-size:12px}.st{margin-left:0}.bar{flex-wrap:nowrap;overflow-x:auto}.bar>*{flex:none}button,select{padding:0 12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fluss mit Ruderboot"></canvas>
+<div class="hud">
+  <div class="t big"><b id="hPace">–:––</b><span>Tempo /500 m</span></div>
+  <div class="t"><b id="hSpm">0</b><span>Schläge/min</span></div>
+  <div class="t"><b id="hDist">0 m</b><span>Strecke</span></div>
+  <div class="t"><b id="hTime">0:00</b><span>Zeit</span></div>
+  <div class="t"><b id="hPow">–</b><span>Watt</span></div>
+  <div class="gap" id="gap" hidden><span id="gapT"></span></div>
+</div>
+<div class="bar">
+  <button id="bConn" class="p">Rudergerät verbinden</button>
+  <label><select id="ghost" aria-label="Tempo des Zombies">
+    <option value="200">Zombie gemütlich (3:20 /500 m)</option>
+    <option value="170">Zombie langsam (2:50 /500 m)</option>
+    <option value="150" selected>Zombie normal (2:30 /500 m)</option>
+    <option value="135">Zombie schnell (2:15 /500 m)</option>
+    <option value="120">Zombie Albtraum (2:00 /500 m)</option>
+  </select></label>
+  <button id="bReset">Neu starten</button>
+  <button id="bFull">Vollbild</button>
+  <div class="st" id="st"><span class="dot"></span><span id="stT">Nicht verbunden</span></div>
+</div>
+<div class="card" id="over" hidden><div>
+  <h1 style="color:#8bd450">ERWISCHT!</h1>
+  <p id="overT"></p>
+  <div class="row"><button class="p" id="again">Nochmal flüchten</button></div>
+</div></div>
+<div class="card" id="card"><div>
+  <h1>Zombie-Flucht</h1>
+  <p>Verbinde dein Merach NovaRow Q3 per Bluetooth. Hinter dir ist ein Zombie im Boot, und er hört nie auf zu rudern. Du startest mit 25 Metern Vorsprung. Halt dein Tempo, sonst holt er dich ein!</p>
+  <p>Zieh vorher ein paar Mal am Griff, damit das Gerät aufwacht. Es erscheint dann als „MRK-Q3-…“.</p>
+  <div class="row"><button class="p" id="cConn">Rudergerät verbinden</button><button id="cDemo">Ohne Gerät testen</button></div>
+  <p class="err" id="err" hidden></p>
+  <small>Im Testmodus tippst du auf den Bildschirm oder drückst die Leertaste, um zu rudern.</small>
+</div></div>
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1;
+const resize=()=>{dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)};
+addEventListener('resize',resize);resize();
+
+// ---------- state ----------
+const S={mode:'none',x:0,v:0,vTarget:0,spm:0,phase:.98,lastStroke:-99,time:0,started:false,idle:0,
+  dev:{dist:null,pace:null,power:null,strokes:null,lastData:-99,lastDist:null,lastDistT:0},
+  ghostX:-25,ghostPace:150,caught:false,best:0,taps:[]};
+try{S.best=+localStorage.getItem('zombieBest')||0}catch(e){}
+let lastGrr=0;
+let now=0;const pops=[];const words=['PLATSCH!','ZACK!','WUSCH!','HAU RUCK!','SPLASH!'];let wi=0,lastMark=0;
+
+const noise=t=>Math.sin(t)*.5+Math.sin(t*2.3+1)*.3+Math.sin(t*.37+2)*.2;
+const hash=i=>{const s=Math.sin(i*127.1+311.7)*43758.5453;return s-Math.floor(s)};
+const fmtPace=s=>!isFinite(s)||s<=0||s>600?'–:––':Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
+const fmtTime=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')};
+
+// ---------- strokes ----------
+function stroke(){
+  const t=now;
+  if(S.phase>.45)S.phase=0;
+  if(S.mode==='demo'){
+    S.taps.push(t);S.taps=S.taps.filter(x=>t-x<8);
+    if(S.taps.length>1){const iv=(S.taps[S.taps.length-1]-S.taps[0])/(S.taps.length-1);S.spm=Math.min(60,60/iv)}
+    S.v=Math.min(6,S.v+1.25);
+  }
+  S.lastStroke=t;S.started=true;
+  pops.push({t,txt:words[wi++%words.length],big:false,dx:(Math.random()-.5)*60});
+}
+
+// ---------- Bluetooth FTMS ----------
+const FTMS=0x1826,ROWER=0x2ad1;
+let device=null;
+function parse(dv){
+  let o=0;const f=dv.getUint16(0,true);o=2;const r={};
+  const n=dv.byteLength;
+  try{
+    if(!(f&1)){r.spm=dv.getUint8(o)/2;r.strokes=dv.getUint16(o+1,true);o+=3}
+    if(f&2)o+=1;
+    if(f&4){r.dist=dv.getUint8(o)|dv.getUint8(o+1)<<8|dv.getUint8(o+2)<<16;o+=3}
+    if(f&8){r.pace=dv.getUint16(o,true);o+=2}
+    if(f&16)o+=2;
+    if(f&32){r.power=dv.getInt16(o,true);o+=2}
+    if(f&64)o+=2;
+    if(f&128)o+=2;
+    if(f&256)o+=5;
+    if(f&512){r.hr=dv.getUint8(o);o+=1}
+    if(f&1024)o+=1;
+    if(f&2048&&o+2<=n){r.time=dv.getUint16(o,true);o+=2}
+  }catch(e){}
+  return r;
+}
+function onData(e){
+  const r=parse(e.target.value),d=S.dev;d.lastData=now;
+  if(r.spm!=null)S.spm=r.spm;
+  if(r.strokes!=null){if(d.strokes!=null&&r.strokes!==d.strokes)stroke();d.strokes=r.strokes}
+  if(r.power!=null)d.power=r.power;
+  if(r.pace!=null&&r.pace>0&&r.pace<1000){d.pace=r.pace;S.vTarget=500/r.pace}
+  else if(r.pace===0)S.vTarget=0;
+  if(r.dist!=null){
+    if(d.lastDist!=null&&r.dist>d.lastDist&&r.pace==null){const dt=now-d.lastDistT;if(dt>0)S.vTarget=Math.min(8,(r.dist-d.lastDist)/dt)}
+    if(d.lastDist!==r.dist){d.lastDist=r.dist;d.lastDistT=now}
+    d.dist=r.dist;
+  }
+}
+function setStatus(on,txt){$('st').classList.toggle('on',on);$('stT').textContent=txt}
+async function connect(){
+  const err=$('err');err.hidden=true;
+  if(!navigator.bluetooth){showErr('Dieser Browser kann kein Bluetooth. Öffne die Seite in Chrome auf deinem Android-Tablet.');return}
+  try{
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]},{namePrefix:'MRK'}],optionalServices:[FTMS]});
+    device.addEventListener('gattserverdisconnected',onDisc);
+    await gattConnect();
+    S.mode='ble';$('card').hidden=true;
+  }catch(e){
+    if(e&&e.name==='NotFoundError')return;
+    showErr(e&&e.name==='SecurityError'?'Bluetooth ist auf dieser Seite gesperrt. Lade die Spiel-Datei auf eine eigene Webseite hoch (zum Beispiel tiiny.host) und öffne sie dort in Chrome.':'Verbindung fehlgeschlagen: '+(e&&e.message||e));
+  }
+}
+async function gattConnect(){
+  setStatus(false,'Verbinde …');
+  const srv=await device.gatt.connect();
+  const svc=await srv.getPrimaryService(FTMS);
+  const ch=await svc.getCharacteristic(ROWER);
+  ch.addEventListener('characteristicvaluechanged',onData);
+  await ch.startNotifications();
+  setStatus(true,device.name||'Verbunden');
+}
+async function onDisc(){
+  setStatus(false,'Getrennt, verbinde neu … (am Griff ziehen)');
+  for(let i=0;i<20&&device&&!device.gatt.connected;i++){
+    try{await gattConnect();return}catch(e){await new Promise(r=>setTimeout(r,2000))}
+  }
+  setStatus(false,'Getrennt');
+}
+function showErr(m){$('card').hidden=false;const e=$('err');e.textContent=m;e.hidden=false}
+
+// ---------- controls ----------
+$('cConn').onclick=connect;$('bConn').onclick=connect;
+$('cDemo').onclick=()=>{S.mode='demo';$('card').hidden=true;setStatus(false,'Testmodus: tippen = Ruderschlag')};
+cv.addEventListener('pointerdown',()=>{if(S.mode==='demo')stroke()});
+addEventListener('keydown',e=>{if(e.code==='Space'&&S.mode==='demo'){e.preventDefault();stroke()}});
+$('ghost').onchange=e=>{S.ghostPace=+e.target.value};
+const reset=()=>{lastMark=0;pops.length=0;Object.assign(S,{x:0,v:0,vTarget:0,time:0,started:false,ghostX:-25,caught:false,idle:0,taps:[]});S.dev.dist=null;S.dev.lastDist=null;$('over').hidden=true};
+$('bReset').onclick=reset;$('again').onclick=reset;
+$('bFull').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch(e){}};
+let lock=null;const wake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch(e){}};
+document.addEventListener('click',()=>{if(!lock)wake()},{once:true});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&lock)wake()});
+
+// ---------- drawing ----------
+function layer(par,base,amp,scale,col,off=0){
+  const o=S.x*ppm()*par;
+  ctx.beginPath();ctx.moveTo(0,H);
+  for(let sx=0;sx<=W+8;sx+=8)ctx.lineTo(sx,base-amp*(noise((sx+o)/scale+off)+1));
+  ctx.lineTo(W,H);ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.stroke();
+}
+const blob=(cs,col)=>{ctx.fillStyle='#111';for(const[x,y,r]of cs){ctx.beginPath();ctx.arc(x,y,r+2.5,0,7);ctx.fill()}ctx.fillStyle=col;for(const[x,y,r]of cs){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}};
+const ppm=()=>Math.max(26,Math.min(80,W/16));
+function trees(par,y,sp,sz,cols){
+  const o=S.x*ppm()*par,i0=Math.floor(o/sp)-1,i1=Math.ceil((o+W)/sp)+1;
+  for(let i=i0;i<=i1;i++){
+    const h=hash(i);if(h<.25)continue;
+    const sx=i*sp-o+hash(i+9)*sp*.6,th=sz*(.7+h*.6),c=cols[Math.floor(hash(i+3)*cols.length)];
+    ctx.strokeStyle='#111';ctx.lineWidth=2.5;
+    ctx.fillStyle='#8a5a2b';ctx.fillRect(sx-th*.05,y-th*.32,th*.1,th*.32);ctx.strokeRect(sx-th*.05,y-th*.32,th*.1,th*.32);
+    ctx.fillStyle=c;
+    if(h>.6){ctx.beginPath();ctx.moveTo(sx,y-th*1.25);ctx.lineTo(sx+th*.34,y-th*.25);ctx.lineTo(sx-th*.34,y-th*.25);ctx.closePath();ctx.fill();ctx.stroke()}
+    else{blob([[sx-th*.16,y-th*.55,th*.24],[sx+th*.16,y-th*.58,th*.24],[sx,y-th*.82,th*.26]],c);
+      ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(sx+th*.06,y-th*.9,th*.08,0,7);ctx.fill()}
+  }
+}
+function boat(sx,sy,L,phase,alpha,hullCol){
+  ctx.save();ctx.globalAlpha=alpha;
+  const wl=sy;
+  // shadow/reflection
+  ctx.fillStyle='rgba(0,30,40,.25)';ctx.beginPath();ctx.ellipse(sx,wl+5,L*.52,5,0,0,7);ctx.fill();
+  // hull
+  ctx.fillStyle=hullCol;ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.beginPath();
+  ctx.moveTo(sx-L*.5,wl-4);ctx.quadraticCurveTo(sx,wl+11,sx+L*.55,wl-5);ctx.lineTo(sx+L*.5,wl-11);ctx.lineTo(sx-L*.48,wl-11);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#e8392f';ctx.fillRect(sx-L*.44,wl-11,L*.92,3.5);
+  // stroke mechanics
+  const drive=phase<.4,s=drive?(1-Math.cos(Math.PI*phase/.4))/2:(1+Math.cos(Math.PI*(phase-.4)/.6))/2;
+  const u=L/10;
+  const pivX=sx+u*.4,pivY=wl-u*1.3;
+  const R=u*4.2;
+  const bx=pivX+R*(1-1.75*s),by=drive?wl+u*.35:wl-u*.25-u*.9*Math.sin(Math.PI*(phase-.4)/.6);
+  const hx=pivX-(bx-pivX)*.32,hy=pivY-u*.35;
+  const feetX=sx-u*2.4,seatX=sx-u*1.3+u*1.7*s,hipY=wl-u*1.1;
+  const ang=(-32+60*s)*Math.PI/180,torso=u*2.4;
+  const shX=seatX+Math.sin(ang)*torso,shY=hipY-Math.cos(ang)*torso;
+  ctx.lineCap='round';ctx.lineJoin='round';
+  // oar
+  const ink=(w,c,pts)=>{ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.strokeStyle='#111';ctx.lineWidth=w+5;ctx.stroke();ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke()};
+  ink(Math.max(3,u*.2),'#f4efe0',[hx,hy,bx,by]);
+  ctx.fillStyle='#ffd23f';ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.save();ctx.translate(bx,by);ctx.rotate(Math.atan2(by-hy,bx-hx));ctx.beginPath();ctx.roundRect(-u*.2,-u*.3,u*1.2,u*.6,u*.2);ctx.fill();ctx.stroke();ctx.restore();
+  if(drive&&alpha>.5){ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=2;for(let j=0;j<3;j++){ctx.beginPath();ctx.arc(bx-u*.4+j*u*.5,wl-u*.2-j%2*u*.4,u*.18,0,7);ctx.fill();ctx.stroke()}}
+  // legs
+  const dx=seatX-feetX,kneeUp=Math.max(0,u*2.6-dx)*.9;
+  const kx=(seatX+feetX)/2,ky=hipY-u*.4-kneeUp;
+  ink(u*.55,'#2a4bd7',[seatX,hipY,kx,ky,feetX,hipY+u*.1]);
+  // torso + head
+  ink(u*.8,'#e8392f',[seatX,hipY,shX,shY]);
+  const hdx=shX+Math.sin(ang)*u*.8,hdy=shY-Math.cos(ang)*u*.8;
+  ctx.fillStyle='#ffd0a8';ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(hdx,hdy,u*.55,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#ffd23f';ctx.beginPath();ctx.arc(hdx,hdy-u*.1,u*.56,Math.PI,0);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#111';ctx.beginPath();ctx.arc(hdx-u*.25,hdy+u*.05,u*.08,0,7);ctx.fill();
+  // arms
+  const ex=(shX+hx)/2+u*.2,ey=(shY+hy)/2+u*.35;
+  ink(u*.32,'#ffd0a8',[shX,shY+u*.1,ex,ey,hx,hy]);
+  ctx.restore();
+}
+function zombie(sx,wl,L){
+  const u=L/10;ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#111';ctx.lineWidth=3;
+  ctx.fillStyle='rgba(0,30,40,.25)';ctx.beginPath();ctx.ellipse(sx,wl+5,L*.5,5,0,0,7);ctx.fill();
+  ctx.fillStyle='#7a5230';ctx.beginPath();ctx.moveTo(sx-L*.48,wl-u*1.1);ctx.lineTo(sx+L*.5,wl-u*1.2);ctx.quadraticCurveTo(sx+L*.3,wl+u*.6,sx,wl+u*.5);ctx.quadraticCurveTo(sx-L*.35,wl+u*.5,sx-L*.48,wl-u*1.1);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.lineWidth=2;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(sx+i*u*1.3,wl-u*1.1);ctx.lineTo(sx+i*u*1.3+u*.2,wl+u*.2);ctx.stroke()}
+  ctx.fillStyle='#5a3a1e';ctx.fillRect(sx-u*.8,wl-u*.6,u*1.2,u*.5);ctx.strokeRect(sx-u*.8,wl-u*.6,u*1.2,u*.5);
+  const hip=[sx-u*.6,wl-u*1.3],sway=Math.sin(now*4)*u*.25;
+  const sh=[sx-u*.2,wl-u*3.8];
+  const ink=(w,c,pts)=>{ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.strokeStyle='#111';ctx.lineWidth=w+5;ctx.stroke();ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke()};
+  ink(u*.9,'#6b3fa0',[hip[0],hip[1],sh[0],sh[1]]);
+  ink(u*.34,'#8bd450',[sh[0],sh[1]+u*.2,sh[0]+u*1.6,sh[1]+u*.3+sway,sh[0]+u*3.2,sh[1]+sway*1.4]);
+  ink(u*.34,'#7cc443',[sh[0],sh[1]+u*.5,sh[0]+u*1.5,sh[1]+u*.9-sway,sh[0]+u*3,sh[1]+u*.7-sway*1.2]);
+  const hx=sh[0]+u*.4,hy=sh[1]-u*.9+Math.sin(now*2.5)*u*.1;
+  ctx.fillStyle='#8bd450';ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(hx,hy,u*.7,u*.8,.15,0,7);ctx.fill();ctx.stroke();
+  ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(hx-u*.5,hy-u*.6);ctx.lineTo(hx+u*.1,hy-u*.75);ctx.stroke();
+  for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(hx-u*.35+i*u*.18,hy-u*.78);ctx.lineTo(hx-u*.3+i*u*.18,hy-u*.58);ctx.stroke()}
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(hx+u*.32,hy-u*.12,u*.2,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#e8392f';ctx.beginPath();ctx.arc(hx+u*.34,hy-u*.12,u*.07,0,7);ctx.fill();
+  ctx.beginPath();ctx.moveTo(hx-u*.15,hy-u*.3);ctx.lineTo(hx+u*.05,hy-u*.05);ctx.moveTo(hx+u*.05,hy-u*.3);ctx.lineTo(hx-u*.15,hy-u*.05);ctx.stroke();
+  ctx.fillStyle='#3a0d0d';ctx.beginPath();ctx.ellipse(hx+u*.3,hy+u*.38,u*.22,u*.16+Math.abs(Math.sin(now*3))*u*.08,0,0,7);ctx.fill();ctx.stroke();
+  ctx.restore();
+}
+function draw(){
+  const P=ppm(),hz=H*.44,wt=H*.56,wb=H*(W<700?.84:.9);
+  // sky
+  ctx.fillStyle='#4cc3ff';ctx.fillRect(0,0,W,wt);
+  ctx.fillStyle='rgba(255,255,255,.35)';for(let yy=hz-H*.16;yy<wt;yy+=12)for(let xx=(yy/12%2)*6;xx<W;xx+=12){ctx.beginPath();ctx.arc(xx,yy,1.2+(yy-hz+H*.16)/(H*.3)*2.2,0,7);ctx.fill()}
+  const sr=Math.min(W,H)*.065,sxp=W*.8,syp=H*.2;
+  ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.fillStyle='#ffd23f';
+  for(let k=0;k<12;k++){const a=k/12*Math.PI*2+now*.2;ctx.beginPath();ctx.moveTo(sxp+Math.cos(a)*sr*1.25,syp+Math.sin(a)*sr*1.25);ctx.lineTo(sxp+Math.cos(a)*sr*1.6,syp+Math.sin(a)*sr*1.6);ctx.stroke()}
+  ctx.beginPath();ctx.arc(sxp,syp,sr,0,7);ctx.fill();ctx.stroke();
+  const co=S.x*P*.06+now*6,cs=W*.45+200;
+  for(let i=Math.floor(co/cs)-1;i<=Math.ceil((co+W)/cs)+1;i++){const cx=i*cs-co+hash(i+70)*cs*.5,cy=H*(.12+hash(i+80)*.14),r=26+hash(i+90)*16;
+    blob([[cx-r,cy,r*.7],[cx,cy-r*.35,r],[cx+r,cy,r*.75],[cx,cy+r*.1,r*.7]],'#fff');}
+  layer(.04,hz,H*.06,260,'#7fa8e0');
+  layer(.12,hz+H*.04,H*.05,180,'#7ccf5a',3);
+  layer(.3,wt-H*.01,H*.035,120,'#43a83a',7);
+  trees(.55,wt+2,46,Math.max(36,H*.08),['#2f9e44','#5cc94a','#1f7a35','#8fd14f']);
+  // water
+  ctx.fillStyle='#1e88e5';ctx.fillRect(0,wt,W,wb-wt);
+  ctx.fillStyle='#4fb0f5';ctx.fillRect(0,wt,W,(wb-wt)*.22);
+  ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,wt);ctx.lineTo(W,wt);ctx.stroke();
+  // waves
+  const o=S.x*P,sp=70;
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.lineCap='round';
+  for(let i=Math.floor(o/sp)-1;i<=Math.ceil((o+W)/sp)+1;i++){
+    for(let k=0;k<3;k++){
+      const h=hash(i*3+k),y=wt+8+h*(wb-wt-16),f=(y-wt)/(wb-wt),sx=(i*sp+hash(i+k*7)*sp)-o*(.6+.4*f)+Math.sin(now*1.3+i)*3;
+      const len=10+f*26;ctx.globalAlpha=.5+.5*f;
+      ctx.beginPath();ctx.moveTo(sx,y);ctx.quadraticCurveTo(sx+len/2,y-3,sx+len,y);ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1;
+  var bxS=W*.34,byS=wt+(wb-wt)*.6,L=Math.max(150,Math.min(W*.3,300));
+  // buoys every 100 m
+  for(let k=Math.floor((S.x-20)/100);k<=Math.ceil((S.x+W/P)/100);k++){
+    if(k<=0)continue;
+    const sx=bxS+(k*100-S.x)*P,y=wt+(wb-wt)*.28;
+    if(sx<-40||sx>W+40)continue;
+    const big=k%5===0;
+    ctx.strokeStyle='#111';ctx.lineWidth=2.5;
+    ctx.fillStyle=big?'#ffd23f':'#e8392f';ctx.beginPath();ctx.moveTo(sx-10,y);ctx.lineTo(sx+10,y);ctx.lineTo(sx+6,y-24);ctx.lineTo(sx-6,y-24);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#fff';ctx.fillRect(sx-8,y-14,16,5);
+    ctx.font='18px Bangers,sans-serif';ctx.textAlign='center';
+    const lbl=k*100+' M',tw=ctx.measureText(lbl).width;
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(sx-tw/2-8,y-52,tw+16,24,4);ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.fillText(lbl,sx,y-33);
+  }
+  // zombie
+  const zx=bxS-L*.15+(S.ghostX-S.x)*P,zy=byS-(wb-wt)*.14;
+  if(zx>-L&&zx<W+L)zombie(zx,zy+Math.sin(now*3)*2,L*.85);
+  const dz=S.x-S.ghostX;
+  if(zx<-L*.2&&!S.caught){
+    const y=zy-L*.2;ctx.font='22px Bangers,sans-serif';ctx.textAlign='left';
+    const t='ZOMBIE '+Math.max(0,Math.round(dz))+' M',tw=ctx.measureText(t).width;
+    ctx.fillStyle=dz<12?'#e8392f':'#8bd450';ctx.strokeStyle='#111';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(8,y);ctx.lineTo(26,y-20);ctx.lineTo(40+tw,y-20);ctx.lineTo(40+tw,y+20);ctx.lineTo(26,y+20);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#111';ctx.fillText(t,30,y+8);
+  }
+  if(S.started&&dz<12&&!S.caught){
+    const k=(1-Math.max(0,dz)/12)*(.55+.25*Math.sin(now*8));
+    const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);
+    vg.addColorStop(0,'rgba(200,0,0,0)');vg.addColorStop(1,'rgba(200,0,0,'+k.toFixed(2)+')');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  }
+  // wake
+  if(S.v>.3){ctx.strokeStyle='#fff';ctx.lineWidth=3;
+    for(let j=1;j<5;j++){const wx=bxS-L*.5-j*18*Math.min(2,S.v/2);ctx.beginPath();ctx.moveTo(wx,byS+2);ctx.lineTo(wx-18,byS+2+j*2);ctx.stroke()}}
+  boat(bxS,byS+Math.sin(now*2)*1.5,L,S.phase,1,'#fbfbf7');
+  // near bank
+  ctx.fillStyle='#5cc94a';ctx.fillRect(0,wb,W,H-wb);ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,wb);ctx.lineTo(W,wb);ctx.stroke();
+  const ro=S.x*P*1.3,rs=14;ctx.strokeStyle='#1f7a35';ctx.lineWidth=3;
+  for(let i=Math.floor(ro/rs)-1;i<=Math.ceil((ro+W)/rs)+1;i++){
+    const h=hash(i+50);if(h<.4)continue;const sx=i*rs-ro;
+    ctx.beginPath();ctx.moveTo(sx,wb+6);ctx.quadraticCurveTo(sx+3,wb-14*h,sx+6+Math.sin(now+i)*2,wb-28*h);ctx.stroke();
+  }
+  const m=Math.floor(S.x/500);if(m>lastMark){lastMark=m;pops.push({t:now,txt:m*500+' METER!',big:true,dx:0})}
+  for(let i=pops.length-1;i>=0;i--){const q=pops[i],a=now-q.t,dur=q.big?1.8:.9;if(a>dur){pops.splice(i,1);continue}
+    const sc=Math.min(1,a/.12)*(1+a*.15),fs=(q.big?Math.min(W*.09,72):Math.min(W*.05,38))*sc;
+    const px=q.big?W/2:bxS+L*.15+q.dx,py=q.big?H*.36:byS-L*.62-a*30;
+    ctx.save();ctx.globalAlpha=Math.min(1,(dur-a)/.3);ctx.translate(px,py);ctx.rotate(q.big?-.04:-.12);
+    ctx.font=fs+'px Bangers,sans-serif';ctx.textAlign='center';ctx.lineJoin='round';
+    ctx.lineWidth=fs*.18;ctx.strokeStyle='#111';ctx.strokeText(q.txt,fs*.06,fs*.06);ctx.strokeText(q.txt,0,0);
+    ctx.fillStyle=q.big?'#ffd23f':'#fff';ctx.fillText(q.txt,0,0);ctx.restore()}
+}
+
+// ---------- loop ----------
+let last=performance.now();
+function frame(t){
+  const dt=Math.min(.1,(t-last)/1000);last=t;now+=dt;
+  if(S.mode==='ble'){
+    if(now-S.dev.lastData>4)S.vTarget=0;
+    S.v+=(S.vTarget-S.v)*Math.min(1,dt*1.5);
+    if(S.spm>0&&S.dev.strokes==null&&now-S.lastStroke>60/S.spm)stroke();
+  }else if(S.mode==='demo'){
+    S.v*=Math.exp(-.35*dt);if(now-S.lastStroke>5)S.spm=0;
+  }
+  if(S.v<.02)S.v=0;
+  if(S.caught)S.v=0;S.x+=S.v*dt;
+  const rate=Math.max(.6,(S.spm||24)/60);
+  if(S.phase<.97)S.phase=Math.min(.97,S.phase+dt*rate/1.0);
+  const moving=S.v>.25;S.idle=moving?0:S.idle+dt;
+  const running=S.started&&S.idle<5;
+  if(S.started&&!S.caught){S.time+=dt;S.ghostX+=500/S.ghostPace*Math.min(1,.3+S.time/25)*dt;
+    const dz=S.x-S.ghostX;
+    if(dz<10&&now-lastGrr>2.5){lastGrr=now;pops.push({t:now,txt:['GRRR!','HIRRRN!','UAAAH!'][Math.floor(Math.random()*3)],big:false,dx:-W*.3})}
+    if(dz<=0){S.caught=true;S.v=0;S.vTarget=0;const m=Math.floor(S.x);const rec=m>S.best;if(rec){S.best=m;try{localStorage.setItem('zombieBest',m)}catch(e){}}
+      $('overT').textContent='Der Zombie hat dich nach '+m+' Metern und '+fmtTime(S.time)+' eingeholt. '+(rec?'Neuer Rekord!':'Dein Rekord: '+S.best+' m.');$('over').hidden=false}}
+  draw();
+  // HUD
+  $('hPace').textContent=S.v>.2?fmtPace(500/S.v):'–:––';
+  $('hSpm').textContent=Math.round(S.spm);
+  const dist=S.mode==='ble'&&S.dev.dist!=null?S.dev.dist:S.x;
+  $('hDist').textContent=dist>=10000?(dist/1000).toFixed(2)+' km':Math.floor(dist)+' m';
+  $('hTime').textContent=fmtTime(S.time);
+  $('hPow').textContent=S.mode==='ble'&&S.dev.power!=null?S.dev.power:'–';
+  const gp=$('gap');
+  if(S.started){const d=Math.max(0,S.x-S.ghostX);gp.hidden=false;$('gapT').textContent=d<1?'Der Zombie hat dich!':Math.round(d)+' m Vorsprung vor dem Zombie';$('gapT').style.background=d<12?'#ffb3a8':'#fff'}
+  else gp.hidden=true;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
