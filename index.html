@@ -187,8 +187,26 @@ async function gattConnect(){
   step='Ruderdaten finden';setStatus(false,step+' …');
   const ch=await limit(svc.getCharacteristic(ROWER),10000,'Die Datensuche');
   ch.addEventListener('characteristicvaluechanged',onData);
-  step='Datenstrom starten';setStatus(false,step+' …');
-  await limit(ch.startNotifications(),10000,'Der Datenstrom');
+  await wait(600);
+  let ok=false,lastE;
+  for(let i=1;i<=4&&!ok;i++){
+    step='Datenstrom starten (Versuch '+i+' von 4)';setStatus(false,step+' …');
+    try{await limit(ch.startNotifications(),8000,'Der Datenstrom');ok=true}
+    catch(e){lastE=e;
+      if(i===1||i===3){
+        step='Steuerung anfordern';setStatus(false,step+' …');
+        try{
+          const cp=await limit(svc.getCharacteristic(0x2ad9),5000,'Die Steuerung');
+          try{await limit(cp.startNotifications(),5000,'Die Steuerung')}catch(_){}
+          const wr=(b)=>cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(b)):cp.writeValue(new Uint8Array(b));
+          await limit(wr([0x00]),5000,'Die Steuerung');await wait(400);
+          await limit(wr([0x07]),5000,'Die Steuerung');
+        }catch(_){}
+      }
+      await wait(1200);
+    }
+  }
+  if(!ok)throw lastE;
   step='Verbunden';setStatus(true,(device.name||'Verbunden')+' · warte auf Daten (am Griff ziehen)');
 }
 async function onDisc(){
