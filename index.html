@@ -137,7 +137,7 @@ function parse(dv){
   return r;
 }
 function onData(e){
-  packets++;if(packets%10===1)setStatus(true,(device&&device.name||'Verbunden')+' · Daten: '+packets);
+  packets++;if(packets===1)setStatus(true,'Daten kommen an – los geht\'s!');else if(packets%10===0){$('st').classList.add('on');$('stT').textContent=(device&&device.name||'Verbunden')+' · Daten: '+packets}
   const r=parse(e.target.value),d=S.dev;d.lastData=now;
   if(r.spm!=null)S.spm=r.spm;
   if(r.strokes!=null){if(d.strokes!=null&&r.strokes!==d.strokes)stroke();d.strokes=r.strokes}
@@ -189,26 +189,17 @@ async function gattConnect(){
   ch.addEventListener('characteristicvaluechanged',onData);
   await wait(600);
   step='Datenstrom starten';
-  let nErr=null;
-  ch.startNotifications().catch(e=>{nErr=e});
-  const t0=Date.now();let cpTried=false;
-  while(packets===0&&Date.now()-t0<25000){
-    const sec=Math.round(25-(Date.now()-t0)/1000);
-    setStatus(false,'Fast geschafft! Zieh jetzt kräftig am Griff … ('+sec+' s)');
-    if(!cpTried&&Date.now()-t0>6000){cpTried=true;step='Steuerung anfordern';
-      (async()=>{try{const cp=await limit(svc.getCharacteristic(0x2ad9),5000,'Die Steuerung');
-        cp.startNotifications().catch(()=>{});await wait(500);
-        const wr=b=>cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(b)):cp.writeValue(new Uint8Array(b));
-        await limit(wr([0x00]),5000,'Die Steuerung');await wait(400);await limit(wr([0x07]),5000,'Die Steuerung');
-        ch.startNotifications().catch(()=>{});}catch(_){}})();}
-    await wait(500);
-  }
-  if(packets===0){
-    step='Datenstrom starten';
-    let found=[];try{found=(await limit(srv.getPrimaryServices(),5000,'Die Dienstliste')).map(x=>x.uuid.slice(4,8))}catch(_){}
-    throw new Error('In 25 Sekunden kamen keine Ruderdaten an. '+(nErr?'Chrome meldet: '+(nErr.name||'')+' '+(nErr.message||nErr)+'. ':'')+'Dienste am Gerät: '+(found.join(', ')||'unbekannt'));
-  }
-  step='Verbunden';setStatus(true,(device.name||'Verbunden')+' · warte auf Daten (am Griff ziehen)');
+  ch.startNotifications().catch(()=>{});
+  setTimeout(async()=>{
+    if(packets>0)return;
+    try{const cp=await limit(svc.getCharacteristic(0x2ad9),5000,'Die Steuerung');
+      cp.startNotifications().catch(()=>{});await wait(500);
+      const wr=b=>cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(b)):cp.writeValue(new Uint8Array(b));
+      await limit(wr([0x00]),5000,'Die Steuerung');await wait(400);await limit(wr([0x07]),5000,'Die Steuerung');
+      ch.startNotifications().catch(()=>{});}catch(_){}
+  },6000);
+  setTimeout(()=>{if(packets===0)setStatus(false,'Verbunden, aber noch keine Daten. Ruder ein paar Schläge, die Daten kommen manchmal erst nach bis zu einer Minute.')},30000);
+  step='Verbunden';setStatus(true,'Verbunden! Fang an zu rudern.');
 }
 async function onDisc(){
   setStatus(false,'Getrennt, verbinde neu … (am Griff ziehen)');
