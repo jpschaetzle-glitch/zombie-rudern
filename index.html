@@ -188,25 +188,26 @@ async function gattConnect(){
   const ch=await limit(svc.getCharacteristic(ROWER),10000,'Die Datensuche');
   ch.addEventListener('characteristicvaluechanged',onData);
   await wait(600);
-  let ok=false,lastE;
-  for(let i=1;i<=4&&!ok;i++){
-    step='Datenstrom starten (Versuch '+i+' von 4)';setStatus(false,step+' …');
-    try{await limit(ch.startNotifications(),8000,'Der Datenstrom');ok=true}
-    catch(e){lastE=e;
-      if(i===1||i===3){
-        step='Steuerung anfordern';setStatus(false,step+' …');
-        try{
-          const cp=await limit(svc.getCharacteristic(0x2ad9),5000,'Die Steuerung');
-          try{await limit(cp.startNotifications(),5000,'Die Steuerung')}catch(_){}
-          const wr=(b)=>cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(b)):cp.writeValue(new Uint8Array(b));
-          await limit(wr([0x00]),5000,'Die Steuerung');await wait(400);
-          await limit(wr([0x07]),5000,'Die Steuerung');
-        }catch(_){}
-      }
-      await wait(1200);
-    }
+  step='Datenstrom starten';
+  let nErr=null;
+  ch.startNotifications().catch(e=>{nErr=e});
+  const t0=Date.now();let cpTried=false;
+  while(packets===0&&Date.now()-t0<25000){
+    const sec=Math.round(25-(Date.now()-t0)/1000);
+    setStatus(false,'Fast geschafft! Zieh jetzt kräftig am Griff … ('+sec+' s)');
+    if(!cpTried&&Date.now()-t0>6000){cpTried=true;step='Steuerung anfordern';
+      (async()=>{try{const cp=await limit(svc.getCharacteristic(0x2ad9),5000,'Die Steuerung');
+        cp.startNotifications().catch(()=>{});await wait(500);
+        const wr=b=>cp.writeValueWithResponse?cp.writeValueWithResponse(new Uint8Array(b)):cp.writeValue(new Uint8Array(b));
+        await limit(wr([0x00]),5000,'Die Steuerung');await wait(400);await limit(wr([0x07]),5000,'Die Steuerung');
+        ch.startNotifications().catch(()=>{});}catch(_){}})();}
+    await wait(500);
   }
-  if(!ok)throw lastE;
+  if(packets===0){
+    step='Datenstrom starten';
+    let found=[];try{found=(await limit(srv.getPrimaryServices(),5000,'Die Dienstliste')).map(x=>x.uuid.slice(4,8))}catch(_){}
+    throw new Error('In 25 Sekunden kamen keine Ruderdaten an. '+(nErr?'Chrome meldet: '+(nErr.name||'')+' '+(nErr.message||nErr)+'. ':'')+'Dienste am Gerät: '+(found.join(', ')||'unbekannt'));
+  }
   step='Verbunden';setStatus(true,(device.name||'Verbunden')+' · warte auf Daten (am Griff ziehen)');
 }
 async function onDisc(){
